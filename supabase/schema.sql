@@ -131,11 +131,13 @@ begin
   return p_id;
 end $$;
 
+-- Líder apaga as próprias caravanas; o administrador apaga qualquer uma.
 create or replace function public.apagar_caravana(p_id bigint) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  delete from public.caravanas where id = p_id and lider_id = auth.uid()
-    and public.meu_papel() = 'lider';
+  delete from public.caravanas
+   where id = p_id
+     and (public.meu_papel() = 'admin' or (public.meu_papel() = 'lider' and lider_id = auth.uid()));
   if not found then raise exception 'Caravana não encontrada'; end if;
 end $$;
 

@@ -196,6 +196,8 @@ async function rota(m,p,q,b){
     const id=unwrap(await sb.rpc('salvar_caravana',{p_id:mt?+mt[1]:null,p_data:b.data,p_turno:b.turno,p_com:b.com_investidura,p_sem:b.sem_investidura,p_transporte:b.transporte,p_tipo:b.tipo_unidade,p_unidade:b.unidade}));
     return {id};
   }
+  if(m==='GET'&&p==='/admin/caravanas')
+    return unwrap(await sb.from('caravanas').select('id,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,perfis(nome)').eq('data',q.get('data')).eq('turno',q.get('turno')).order('id'));
   if(m==='GET'&&p==='/admin/lideres')
     return unwrap(await sb.from('perfis').select('id,nome,origem,tipo,usuario').eq('role','lider').order('origem'));
   if(m==='GET'&&p==='/admin/unidades'){
@@ -295,9 +297,19 @@ function showDia(){
    <div class="stat"><b>${x.vagas??cal.capacidade_turno}</b><span>Vagas restantes</span></div>
    <div class="stat"><b>${x.com}</b><span>Com investidura</span></div>
    <div class="stat"><b>${x.sem}</b><span>Sem investidura</span></div></div>`;
-  h+=x.caravanas.map(c=>`<div class="li"><span>${bdg(c.tipo)}${esc(c.origem)}${c.transporte?' · '+esc(c.transporte):''}</span><span class="mut">${c.com} com · ${c.sem} sem · <b>${c.pessoas}</b></span></div>`).join('')||'<div class="mut">Nenhuma caravana neste turno.</div>';
+  h+=(isAdmin()?'<div id="admlist"></div>':'')+(isAdmin()?'':x.caravanas.map(c=>`<div class="li"><span>${bdg(c.tipo)}${esc(c.origem)}${c.transporte?' · '+esc(c.transporte):''}</span><span class="mut">${c.com} com · ${c.sem} sem · <b>${c.pessoas}</b></span></div>`).join('')||'<div class="mut">Nenhuma caravana neste turno.</div>');
   if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Cadastrar minha caravana neste sábado</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Caravanas só podem ser cadastradas aos sábados.</div>'}
   el.innerHTML=h;
+  if(isAdmin())listaAdmin(sel,tab);
+}
+async function listaAdmin(dia,turno){
+  const box=$('#admlist');if(!box)return;
+  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}</span></span><span class="mut">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b> <button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button></span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
+  try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
+}
+async function excluirAdmin(id){
+  if(!confirm('Excluir este agendamento? A vaga volta a ficar disponível e o líder não poderá recuperá-lo.'))return;
+  try{await api('/caravanas/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}
 }
 monthNav(load);
 $('#dows').innerHTML=['D','S','T','Q','Q','S','S'].map(d=>`<div class="dow">${d}</div>`).join('');
