@@ -99,7 +99,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
 <div id="gate" class="card">
   <div class="logo">Templo de Rio de Janeiro Brasil</div><h2>Agenda de caravanas</h2>
   <div class="row" style="flex-direction:column">
-    <input id="u" placeholder="Usuário" autocomplete="username">
+    <input id="u" placeholder="Usuário ou e-mail" autocomplete="username">
     <div class="pw"><input id="s" type="password" placeholder="Senha" autocomplete="current-password"><button type="button" class="eye" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar a senha">👁</button></div>
     <button class="p" id="go">Entrar</button>
   </div>
@@ -151,7 +151,7 @@ const bdg=t=>`<span class="badge ${t}">${t==='ala'?'Ala':'Estaca'}</span>`;
 const CONFIG_OK=window.SUPABASE_URL&&!window.SUPABASE_URL.includes('COLE');
 const sb=CONFIG_OK?supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY):null;
 const normUsuario=u=>String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,'.');
-const emailDe=u=>normUsuario(u)+'@caravanas.app';
+const emailDe=u=>{const t=String(u||'').trim().toLowerCase();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)?t:normUsuario(u)+'@caravanas.app'};
 const unwrap=r=>{if(r.error)throw new Error(r.error.message||'Erro');return r.data};
 const lvl=(t,cap)=>t===0?'vazio':(t/cap<.6?'verde':t/cap<.9?'amarelo':'vermelho');
 const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
