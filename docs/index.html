@@ -280,7 +280,7 @@ async function load(){
   for(let d=1;d<=n;d++){
     const k=`${mesKey()}-${pad(d)}`, wd=new Date(ref.getFullYear(),ref.getMonth(),d).getDay(), x=cal.dias[k]&&cal.dias[k][tab];
     if(wd===1){h+=`<div class="day closed"><b>${d}</b><small>Fechado</small></div>`;continue}
-    h+=`<div class="day ${wd===6?'sab':''} ${x&&x.total?'lv-'+x.nivel:''} ${k===sel?'sel':''}" data-d="${k}"><b>${d}</b>${x&&x.total?`<div class="num ${x.nivel}">${x.total}</div><div class="meter"><i class="${x.nivel}" style="width:${Math.min(100,x.total/cal.capacidade_turno*100)}%"></i></div><small>${x.com} com · ${x.sem} sem</small><small><b>${x.vagas}</b> vagas</small>`:'<div class="meter"></div>'}</div>`;
+    h+=`<div class="day ${wd===6?'sab':''} ${x&&x.total?'lv-'+x.nivel:''} ${k===sel?'sel':''}" data-d="${k}"><b>${d}</b>${x&&x.total?`<div class="num ${x.nivel}">${x.com}</div><div class="meter"><i class="${x.nivel}" style="width:${Math.min(100,x.total/cal.capacidade_turno*100)}%"></i></div><small>${x.com} com · ${x.sem} sem</small><small><b>${x.vagas}</b> vagas</small>`:'<div class="meter"></div>'}</div>`;
   }
   $('#cal').innerHTML=h;
   document.querySelectorAll('.day[data-d]').forEach(e=>e.onclick=()=>{sel=e.dataset.d;load()});
