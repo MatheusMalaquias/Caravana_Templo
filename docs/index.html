@@ -56,6 +56,9 @@ input:focus,select:focus{outline:2px solid var(--ac2);outline-offset:0}
 .day.lv-vermelho{background:color-mix(in srgb,var(--vermelho) 18%,var(--card));border-color:var(--vermelho)}
 .meter{height:6px;border-radius:4px;background:var(--vazio);overflow:hidden}.meter>i{display:block;height:100%;border-radius:4px}
 .num{font-size:20px;font-weight:800;line-height:1}.num.verde{color:var(--verde);background:none}.num.amarelo{color:var(--amarelo);background:none}.num.vermelho{color:var(--vermelho);background:none}
+.st{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;color:#fff}.st.pendente{background:var(--amarelo)}.st.aprovada{background:var(--verde)}.st.recusada{background:var(--vermelho)}
+.dot{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--vermelho);color:#fff;font:700 11px/18px sans-serif;text-align:center}
+.aviso{margin-top:12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--amarelo) 25%,var(--card));cursor:pointer;font-weight:600}
 .badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;margin-right:6px;background:var(--soft);color:var(--ac)}.badge.ala{background:color-mix(in srgb,var(--amarelo) 22%,var(--card));color:var(--tx)}
 .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:14px}
 .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
@@ -109,6 +112,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
 <div class="band hide" id="band"><h2>Templo de Rio de Janeiro Brasil</h2><p>Agenda de caravanas · veja a ocupação do templo por sábado e turno antes de planejar a sua.</p></div>
 <main id="app" class="hide">
   <div class="tabs" id="tabs"></div>
+  <div class="aviso hide" id="aviso"></div>
 
   <section id="v-cal">
     <div class="card" style="padding:12px 18px;margin-bottom:-4px"><strong id="ttl"></strong></div>
@@ -129,6 +133,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
   <section id="v-lid" class="hide"></section>
   <section id="v-est" class="hide"></section>
   <section id="v-rel" class="hide"></section>
+  <section id="v-sol" class="hide"></section>
   <section id="v-min" class="hide"></section>
 </main>
 <footer>Fotos do Templo de Rio de Janeiro Brasil: © Igreja de Jesus Cristo dos Santos dos Últimos Dias. Uso interno para organização de caravanas.</footer>
@@ -136,6 +141,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
 <script>
 const $=s=>document.querySelector(s);
 const TN={manha:'Manhã',tarde:'Tarde'};
+const ST={pendente:'Pendente',aprovada:'Aprovada',recusada:'Recusada'};
 let ref=new Date(); ref.setDate(1);
 let cal={dias:{},capacidade_turno:0}, sel=null, tab='manha';
 let sess=null;try{sess=JSON.parse(localStorage.getItem('sess')||'null')}catch(e){}
@@ -196,12 +202,29 @@ async function rota(m,p,q,b){
     const id=unwrap(await sb.rpc('salvar_caravana',{p_id:mt?+mt[1]:null,p_data:b.data,p_turno:b.turno,p_com:b.com_investidura,p_sem:b.sem_investidura,p_transporte:b.transporte,p_tipo:b.tipo_unidade,p_unidade:b.unidade}));
     return {id};
   }
+  if(m==='GET'&&p==='/admin/pendentes'){
+    const r=await sb.from('caravanas').select('id',{count:'exact',head:true}).eq('status','pendente');
+    if(r.error)throw new Error(r.error.message);return {n:r.count||0};
+  }
+  if(m==='GET'&&p==='/minhas-novidades'){
+    const r=await sb.from('caravanas').select('id',{count:'exact',head:true}).eq('visto_lider',false);
+    if(r.error)throw new Error(r.error.message);return {n:r.count||0};
+  }
+  if(m==='POST'&&p==='/minhas-caravanas/vistas'){unwrap(await sb.rpc('marcar_vistas'));return {ok:true}}
+  if(m==='GET'&&p==='/admin/solicitacoes'){
+    const cols='id,data,turno,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,decidido_em,perfis(nome)';
+    const [a,b2]=await Promise.all([
+      sb.from('caravanas').select(cols).eq('status','pendente').order('data').order('id').then(unwrap),
+      sb.from('caravanas').select(cols).neq('status','pendente').order('decidido_em',{ascending:false}).limit(20).then(unwrap)]);
+    return {pendentes:a,respondidas:b2};
+  }
+  if(m==='POST'&&(mt=p.match(/^\/admin\/caravanas\/(\d+)\/decidir$/))){unwrap(await sb.rpc('decidir_caravana',{p_id:+mt[1],p_aprovar:b.aprovar,p_resposta:b.resposta||null}));return {ok:true}}
   if(m==='GET'&&p==='/admin/caravanas')
-    return unwrap(await sb.from('caravanas').select('id,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,perfis(nome)').eq('data',q.get('data')).eq('turno',q.get('turno')).order('id'));
+    return unwrap(await sb.from('caravanas').select('id,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,perfis(nome)').eq('data',q.get('data')).eq('turno',q.get('turno')).order('id'));
   if(m==='GET'&&p==='/admin/lideres')
     return unwrap(await sb.from('perfis').select('id,nome,origem,tipo,usuario').eq('role','lider').order('origem'));
   if(m==='GET'&&p==='/admin/unidades'){
-    const [ls,cs]=await Promise.all([api('/admin/lideres'),sb.from('caravanas').select('data,turno,pessoas,unidade,tipo_unidade').then(unwrap)]);
+    const [ls,cs]=await Promise.all([api('/admin/lideres'),sb.from('caravanas').select('data,turno,pessoas,unidade,tipo_unidade').eq('status','aprovada').then(unwrap)]);
     const out={};
     for(const c of cs){const k=c.tipo_unidade+'|'+c.unidade;const u=out[k]=out[k]||{tipo:c.tipo_unidade,unidade:c.unidade,caravanas:0,pessoas:0,proximas:[]};
       u.caravanas++;u.pessoas+=c.pessoas;if(c.data>=hoje())u.proximas.push({data:c.data,turno:c.turno,pessoas:c.pessoas})}
@@ -224,7 +247,7 @@ async function rota(m,p,q,b){
   if(m==='DELETE'&&(mt=p.match(/^\/admin\/lideres\/([\w-]+)$/))){unwrap(await sb.rpc('remover_lider',{p_id:mt[1]}));return {ok:true}}
   if(m==='PUT'&&p==='/admin/capacidade'){unwrap(await sb.rpc('definir_capacidade',{p_cap:b.capacidade_turno}));return {capacidade_turno:b.capacidade_turno}}
   if(m==='GET'&&p==='/admin/relatorio'){
-    const rows=unwrap(await sb.from('caravanas').select('*, perfis(nome)').gte('data',q.get('de')).lte('data',q.get('ate')).order('data').order('turno'));
+    const rows=unwrap(await sb.from('caravanas').select('*, perfis(nome)').eq('status','aprovada').gte('data',q.get('de')).lte('data',q.get('ate')).order('data').order('turno'));
     const por={},turno={manha:{pessoas:0,com:0,sem:0},tarde:{pessoas:0,com:0,sem:0}};
     for(const r of rows){
       const e=por[r.unidade]=por[r.unidade]||{origem:r.unidade,tipo:r.tipo_unidade,caravanas:0,pessoas:0,com:0,sem:0};
@@ -239,6 +262,22 @@ async function rota(m,p,q,b){
   throw new Error('Rota desconhecida: '+m+' '+p);
 }
 
+/* ---------- avisos (notificações dentro do site) ---------- */
+async function badges(){
+  if(!sess||!sb)return;
+  try{
+    const n=isAdmin()?(await api('/admin/pendentes')).n:(await api('/minhas-novidades')).n;
+    const alvo=document.querySelector(isAdmin()?'.tab[data-t="sol"]':'.tab[data-t="min"]');
+    if(alvo){alvo.querySelector('.dot')&&alvo.querySelector('.dot').remove();if(n)alvo.insertAdjacentHTML('beforeend',`<span class="dot">${n}</span>`)}
+    const av=$('#aviso');
+    if(n&&tab!==(isAdmin()?'sol':'min')){
+      av.textContent=isAdmin()?`🔔 ${n} solicitação(ões) de caravana aguardando resposta do templo.`:`🔔 O templo respondeu a ${n} solicitação(ões) sua(s). Toque para ver.`;
+      av.onclick=()=>{tab=isAdmin()?'sol':'min';render()};av.classList.remove('hide');
+    }else av.classList.add('hide');
+  }catch(e){}
+}
+setInterval(()=>{if(sess&&!document.hidden)badges()},60000);
+
 /* ---------- shell ---------- */
 function render(){
   $('#gate').classList.toggle('hide',!!sess);
@@ -248,12 +287,13 @@ function render(){
   $('#auth').innerHTML=sess?`<span>${esc(isAdmin()?'Administrador':sess.origem)}</span><button id="out" class="sm">Sair</button>`:'';
   if(!sess)return;
   $('#out').onclick=async()=>{if(sb)await sb.auth.signOut();sess=null;sel=null;tab='manha';localStorage.removeItem('sess');render()};
-  const tabs=[['manha','☀️ Manhã'],['tarde','🌙 Tarde'],...(isAdmin()?[['est','Unidades'],['rel','Relatório'],['lid','Líderes']]:[['min','Minhas caravanas']])];
+  const tabs=[['manha','☀️ Manhã'],['tarde','🌙 Tarde'],...(isAdmin()?[['sol','Solicitações'],['est','Unidades'],['rel','Relatório'],['lid','Líderes']]:[['min','Minhas solicitações']])];
   $('#tabs').innerHTML=tabs.map(([k,n])=>`<button class="tab ${k===tab?'on':''}" data-t="${k}">${n}</button>`).join('');
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
   const view=(tab==='manha'||tab==='tarde')?'cal':tab;
-  ['cal','est','rel','min','lid'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==view));
-  return ({cal:load,est:viewEst,rel:viewRel,min:viewMin,lid:viewLid})[view]();
+  ['cal','sol','est','rel','min','lid'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==view));
+  badges();
+  return ({cal:load,sol:viewSol,est:viewEst,rel:viewRel,min:viewMin,lid:viewLid})[view]();
 }
 
 async function doLogin(){try{
@@ -298,21 +338,36 @@ function showDia(){
    <div class="stat"><b>${x.com}</b><span>Com investidura</span></div>
    <div class="stat"><b>${x.sem}</b><span>Sem investidura</span></div></div>`;
   h+=(isAdmin()?'<div id="admlist"></div>':'')+(isAdmin()?'':x.caravanas.map(c=>`<div class="li"><span>${bdg(c.tipo)}${esc(c.origem)}${c.transporte?' · '+esc(c.transporte):''}</span><span class="mut">${c.com} com · ${c.sem} sem · <b>${c.pessoas}</b></span></div>`).join('')||'<div class="mut">Nenhuma caravana neste turno.</div>');
-  if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Cadastrar minha caravana neste sábado</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Caravanas só podem ser cadastradas aos sábados.</div>'}
+  if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Solicitar ida neste sábado</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Solicitações só podem ser feitas para sábados.</div>'}
   el.innerHTML=h;
   if(isAdmin())listaAdmin(sel,tab);
 }
 async function listaAdmin(dia,turno){
   const box=$('#admlist');if(!box)return;
-  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}</span></span><span class="mut">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b> <button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button></span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
+  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span><br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button></span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
   try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
 }
+async function decidir(id,aprovar){
+  const msg=prompt(aprovar?'Mensagem para o líder (opcional):':'Motivo da recusa (o líder vai ler):','');
+  if(msg===null)return;
+  try{await api(`/admin/caravanas/${id}/decidir`,{method:'POST',body:JSON.stringify({aprovar,resposta:msg})});await render()}catch(e){alert(e.message)}
+}
 async function excluirAdmin(id){
-  if(!confirm('Excluir este agendamento? A vaga volta a ficar disponível e o líder não poderá recuperá-lo.'))return;
-  try{await api('/caravanas/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}
+  if(!confirm('Excluir esta caravana? A vaga volta a ficar disponível e o líder não poderá recuperá-la.'))return;
+  try{await api('/caravanas/'+id,{method:'DELETE'});await render()}catch(e){alert(e.message)}
 }
 monthNav(load);
 $('#dows').innerHTML=['D','S','T','Q','Q','S','S'].map(d=>`<div class="dow">${d}</div>`).join('');
+
+/* ---------- admin: solicitações ---------- */
+async function viewSol(){
+  const r=await api('/admin/solicitacoes');
+  const linha=(c,acoes)=>`<div class="li"><span>${bdg(c.tipo_unidade)}<b>${esc(c.unidade)}</b> <span class="mut">· líder ${esc(c.perfis&&c.perfis.nome)}</span><br><span style="font-size:14px">Sábado ${br(c.data)} · ${TN[c.turno]} · <b>${c.pessoas}</b> pessoas (${c.com_investidura} com · ${c.sem_investidura} sem)${c.transporte?' · '+esc(c.transporte):''}</span>${c.resposta?`<br><span class="mut" style="font-size:13px">“${esc(c.resposta)}”</span>`:''}</span><span style="text-align:right">${acoes}</span></div>`;
+  $('#v-sol').innerHTML=`<div class="card"><h2>Aguardando resposta (${r.pendentes.length})</h2>`+
+   (r.pendentes.map(c=>linha(c,`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button>`)).join('')||'<div class="mut">Nenhuma solicitação pendente. 🎉</div>')+
+   `</div><div class="card"><h2>Respondidas recentemente</h2>`+
+   (r.respondidas.map(c=>linha(c,`<span class="st ${c.status}">${ST[c.status]}</span>`)).join('')||'<div class="mut">Nada por aqui ainda.</div>')+'</div>';
+}
 
 /* ---------- admin: estacas ---------- */
 async function viewEst(){
@@ -375,10 +430,11 @@ async function viewRel(){
 /* ---------- líder ---------- */
 async function viewMin(){
   const lista=await api('/minhas-caravanas');
-  $('#v-min').innerHTML=`<div class="card"><h2>Minhas caravanas — ${esc(sess.nome)}</h2>`+(lista.map(c=>
-   `<div class="li"><span><b>${br(c.data)}</b> · ${TN[c.turno]} · ${bdg(c.tipo_unidade)}${esc(c.unidade)} · ${c.pessoas} pessoas${c.transporte?' · '+esc(c.transporte):''}
-     <br><span class="mut" style="font-size:13px">${c.com_investidura} com investidura · ${c.sem_investidura} sem investidura</span></span>
-     <span><button class="sm" onclick='abrirForm(${JSON.stringify(c)})'>Editar</button> <button class="sm" onclick="apagar(${c.id})">Excluir</button></span></div>`).join('')||'<div class="mut">Nenhuma caravana ainda. Clique em um sábado do calendário para cadastrar.</div>')+'</div>';
+  $('#v-min').innerHTML=`<div class="card"><h2>Minhas solicitações — ${esc(sess.nome)}</h2>`+(lista.map(c=>
+   `<div class="li"><span><b>${br(c.data)}</b> · ${TN[c.turno]} · ${bdg(c.tipo_unidade)}${esc(c.unidade)} · ${c.pessoas} pessoas${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${c.status==='aprovada'?'Aprovada — podem ir':c.status==='recusada'?'Recusada — não podem ir':'Aguardando o templo'}</span>
+     <br><span class="mut" style="font-size:13px">${c.com_investidura} com investidura · ${c.sem_investidura} sem investidura${c.resposta?' · Resposta do templo: “'+esc(c.resposta)+'”':''}</span></span>
+     <span><button class="sm" onclick='abrirForm(${JSON.stringify(c)})'>Editar</button> <button class="sm" onclick="apagar(${c.id})">Cancelar</button></span></div>`).join('')||'<div class="mut">Nenhuma solicitação ainda. Clique em um sábado do calendário para pedir.</div>')+'</div>';
+  if(lista.some(c=>!c.visto_lider)){try{await api('/minhas-caravanas/vistas',{method:'POST'});setTimeout(badges,300)}catch(e){}}
 }
 function sabados(extra){
   const out=[];const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+((6-d.getDay()+7)%7));
@@ -388,14 +444,14 @@ function sabados(extra){
 async function abrirForm(c,d,t){
   c=c||{};tab='min';await render();
   const dt=c.data||d;
-  $('#v-min').insertAdjacentHTML('afterbegin',`<div class="card" id="fm"><h2>${c.id?'Editar':'Nova'} caravana</h2>
+  $('#v-min').insertAdjacentHTML('afterbegin',`<div class="card" id="fm"><h2>${c.id?'Editar solicitação':'Nova solicitação'}</h2>${c.id&&c.status==='aprovada'?'<div class="mut" style="font-size:13px">Ao salvar, a solicitação volta para análise do templo.</div>':''}
    <div class="row"><select id="ftu"><option value="estaca">Estaca</option><option value="ala">Ala</option></select><input id="fu" placeholder="Nome da unidade" value="${esc(c.unidade||sess.origem)}"></div>
    <div class="row"><select id="fd">${sabados(dt).map(x=>`<option value="${x}" ${x===dt?'selected':''}>Sábado ${br(x)}</option>`).join('')}</select>
    <select id="ft"><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
    <input id="ftr" placeholder="Ônibus, van..." value="${esc(c.transporte||'')}"></div>
    <div class="row"><div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Com investidura</label><input type="number" min="0" id="fc" style="width:100%" value="${c.com_investidura||''}"></div>
    <div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Sem investidura</label><input type="number" min="0" id="fs" style="width:100%" value="${c.sem_investidura||''}"></div></div>
-   <div class="row"><button class="p" id="sv">Salvar</button><button id="cx">Cancelar</button></div><div id="vg" style="margin-top:10px;font-weight:600"></div><div id="ferr" class="mut" style="margin-top:8px"></div></div>`);
+   <div class="row"><button class="p" id="sv">Enviar solicitação</button><button id="cx">Cancelar</button></div><div id="vg" style="margin-top:10px;font-weight:600"></div><div id="ferr" class="mut" style="margin-top:8px"></div></div>`);
   $('#ft').value=c.turno||t||'manha';$('#ftu').value=c.tipo_unidade||sess.tipo||'estaca';
   $('#cx').onclick=()=>render();
   const mine=(c.pessoas||0);
@@ -405,7 +461,7 @@ async function abrirForm(c,d,t){
     const x=r.dias[dia]&&r.dias[dia][t];
     const livre=r.capacidade_turno-(x?x.total:0)+(c.id&&c.data===dia&&c.turno===t?mine:0);
     const pedido=(+$('#fc').value||0)+(+$('#fs').value||0);
-    $('#vg').innerHTML=`<span style="color:var(--${pedido>livre?'vermelho':'verde'})">Vagas disponíveis neste turno: ${Math.max(0,livre)}${pedido>livre?' — você informou '+pedido+', acima do limite':''}</span>`;
+    $('#vg').innerHTML=`<span style="color:var(--${pedido>livre?'vermelho':'verde'})">Vagas ainda livres neste turno (já aprovadas): ${Math.max(0,livre)}${pedido>livre?' — você informou '+pedido+', acima do limite':''}</span>`;
     $('#sv').disabled=pedido>livre;
   }catch(e){}};
   ['fd','ft','fc','fs'].forEach(i=>$('#'+i).oninput=vagas);vagas();
@@ -415,7 +471,7 @@ async function abrirForm(c,d,t){
     tab='min';render();
   }catch(e){$('#ferr').textContent=e.message.replace(/^Value error, /,'')}};
 }
-async function apagar(id){if(confirm('Excluir esta caravana?')){await api('/caravanas/'+id,{method:'DELETE'});render()}}
+async function apagar(id){if(confirm('Cancelar esta solicitação?')){await api('/caravanas/'+id,{method:'DELETE'});render()}}
 
 (async()=>{
   if(!CONFIG_OK){$('#err').textContent='Falta configurar docs/config.js (URL e chave do Supabase).'}

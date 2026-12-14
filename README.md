@@ -15,9 +15,15 @@ Página estática (GitHub Pages) + Supabase (login, banco e regras).
 
 O login do administrador é o usuário `admin` e a senha do passo 2. Os líderes são criados na aba **Líderes**.
 
+## Como funciona
+1. O líder da unidade (estaca ou ala) **solicita** a ida para um sábado e turno, informando quantos têm e quantos não têm investidura.
+2. O administrador (templo) vê a solicitação na aba **Solicitações** (com aviso de pendentes) e **aprova ou recusa**, com uma mensagem opcional.
+3. O líder vê a resposta em **Minhas solicitações** ("podem ir" ou "não podem ir"), com aviso de novidade.
+4. Só as solicitações **aprovadas** contam no calendário e nas vagas.
+
 ## Regras (aplicadas no banco, não só na tela)
-- Líderes só cadastram caravanas aos **sábados** e só enxergam/editam as suas.
-- Cada turno aceita no máximo a **capacidade** configurada (padrão 224).
+- Líderes só solicitam para **sábados** e só enxergam/editam as suas. Editar uma solicitação aprovada a devolve para análise.
+- Cada turno aceita no máximo a **capacidade** configurada (padrão 224), contando só as aprovadas; aprovar exige vagas livres.
 - Todos os usuários logados veem a ocupação por dia, sem dados pessoais.
 
 `legado-fastapi/` guarda a primeira versão, com servidor Python + SQLite (não é usada pelo GitHub Pages).

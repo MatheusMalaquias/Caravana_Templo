@@ -36,6 +36,19 @@ create table if not exists public.caravanas (
 );
 create index if not exists caravanas_data_turno on public.caravanas(data, turno);
 
+-- Fluxo de solicitação: o líder pede, o administrador (templo) aprova ou recusa.
+-- Linhas que já existiam ficam "aprovada"; as novas nascem "pendente".
+alter table public.caravanas add column if not exists status text not null default 'aprovada';
+alter table public.caravanas add column if not exists resposta text;
+alter table public.caravanas add column if not exists decidido_em timestamptz;
+alter table public.caravanas add column if not exists visto_lider boolean not null default true;
+alter table public.caravanas alter column status set default 'pendente';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'caravanas_status_check') then
+    alter table public.caravanas add constraint caravanas_status_check check (status in ('pendente','aprovada','recusada'));
+  end if;
+end $$;
+
 -- ---------- segurança (RLS) ----------
 create or replace function public.meu_papel() returns text
 language sql stable security definer set search_path = public as
@@ -82,11 +95,12 @@ begin
   return query
     select c.data, c.turno, c.unidade, c.tipo_unidade, c.pessoas, c.com_investidura, c.sem_investidura, c.transporte
     from public.caravanas c
-    where c.data >= ini and c.data < (ini + interval '1 month')::date
+    where c.status = 'aprovada' and c.data >= ini and c.data < (ini + interval '1 month')::date
     order by c.data, c.turno;
 end $$;
 
--- Cria ou edita uma caravana do líder logado. Garante sábado e limite de vagas.
+-- Cria (como solicitação pendente) ou edita (volta para análise) uma caravana do líder logado.
+-- Garante sábado e que o pedido caiba nas vagas ainda livres (aprovadas).
 create or replace function public.salvar_caravana(
   p_id bigint, p_data date, p_turno text, p_com int, p_sem int,
   p_transporte text, p_tipo text, p_unidade text
@@ -111,22 +125,23 @@ begin
 
   select valor::int into cap from public.config where chave = 'capacidade_turno';
   select coalesce(sum(pessoas), 0) into usado from public.caravanas
-   where data = p_data and turno = p_turno and id is distinct from p_id;
+   where data = p_data and turno = p_turno and status = 'aprovada' and id is distinct from p_id;
   if usado + com + sem > cap then
     raise exception 'Este turno só tem % vaga(s) disponível(is) (capacidade %). Reduza o número de pessoas ou escolha outro turno/sábado.',
       greatest(0, cap - usado), cap;
   end if;
 
   if p_id is null then
-    insert into public.caravanas(lider_id, data, turno, com_investidura, sem_investidura, transporte, unidade, tipo_unidade)
+    insert into public.caravanas(lider_id, data, turno, com_investidura, sem_investidura, transporte, unidade, tipo_unidade, status)
     values (v.id, p_data, p_turno, com, sem, nullif(p_transporte,''),
-            coalesce(nullif(trim(p_unidade),''), v.origem), coalesce(p_tipo, v.tipo))
+            coalesce(nullif(trim(p_unidade),''), v.origem), coalesce(p_tipo, v.tipo), 'pendente')
     returning id into novo;
     return novo;
   end if;
   update public.caravanas set data = p_data, turno = p_turno, com_investidura = com, sem_investidura = sem,
          transporte = nullif(p_transporte,''), unidade = coalesce(nullif(trim(p_unidade),''), v.origem),
-         tipo_unidade = coalesce(p_tipo, v.tipo)
+         tipo_unidade = coalesce(p_tipo, v.tipo),
+         status = 'pendente', resposta = null, decidido_em = null, visto_lider = true
    where id = p_id;
   return p_id;
 end $$;
@@ -139,6 +154,38 @@ begin
    where id = p_id
      and (public.meu_papel() = 'admin' or (public.meu_papel() = 'lider' and lider_id = auth.uid()));
   if not found then raise exception 'Caravana não encontrada'; end if;
+end $$;
+
+-- O administrador aprova ou recusa uma solicitação. Aprovar exige vagas livres no turno.
+create or replace function public.decidir_caravana(p_id bigint, p_aprovar boolean, p_resposta text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.caravanas; cap int; usado int;
+begin
+  perform public.exigir_admin();
+  select * into c from public.caravanas where id = p_id;
+  if not found then raise exception 'Solicitação não encontrada'; end if;
+  perform pg_advisory_xact_lock(hashtext(c.data::text || c.turno));
+  if p_aprovar then
+    select valor::int into cap from public.config where chave = 'capacidade_turno';
+    select coalesce(sum(pessoas), 0) into usado from public.caravanas
+     where data = c.data and turno = c.turno and status = 'aprovada' and id <> p_id;
+    if usado + c.pessoas > cap then
+      raise exception 'Não há vagas suficientes: restam % de % neste turno e a solicitação é de % pessoas.',
+        greatest(0, cap - usado), cap, c.pessoas;
+    end if;
+  end if;
+  update public.caravanas
+     set status = case when p_aprovar then 'aprovada' else 'recusada' end,
+         resposta = nullif(trim(coalesce(p_resposta,'')), ''), decidido_em = now(), visto_lider = false
+   where id = p_id;
+end $$;
+
+-- O líder marca as respostas do templo como lidas (some o aviso).
+create or replace function public.marcar_vistas() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.caravanas set visto_lider = true
+   where lider_id = auth.uid() and not visto_lider;
 end $$;
 
 create or replace function public.definir_capacidade(p_cap int) returns void
@@ -203,7 +250,7 @@ begin
   foreach f in array array[
     'meu_papel()', 'exigir_admin()', 'calendario_mes(text)',
     'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)',
-    'definir_capacidade(int)', 'criar_perfil(uuid,text,text,text,text)',
+    'definir_capacidade(int)', 'decidir_caravana(bigint,boolean,text)', 'marcar_vistas()', 'criar_perfil(uuid,text,text,text,text)',
     'descartar_login_sem_perfil(uuid)', 'redefinir_senha(uuid,text)', 'remover_lider(uuid)'
   ] loop
     execute format('revoke all on function public.%s from public, anon', f);
