@@ -76,7 +76,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
 .hbar{height:8px;border-radius:4px;background:var(--ac2);min-width:2px}
 .ord{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%}
 .ord label{font-size:12px;color:var(--mut);display:block}.ord input{width:100%}
-#gate .row>*{flex:none}.pw{position:relative}.pw input{width:100%;padding-right:46px}.row>.pw{flex:1 1 150px}.eye{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0!important;background:transparent!important;padding:6px 10px;font-size:16px;opacity:.7}.eye:hover{opacity:1}#gate{max-width:380px;margin:10vh 8vw 0 auto;padding:28px;background:rgba(255,255,255,.96);color:#212529}@media(prefers-color-scheme:dark){#gate{background:rgba(23,28,38,.94);color:#e8ebf2}}#gate .logo{font-family:var(--serif);font-size:12px;text-align:center;letter-spacing:1.5px;text-transform:uppercase;color:var(--mut)}#gate h2{text-align:center;font:400 20px var(--serif);letter-spacing:2px;text-transform:uppercase;margin:6px 0 16px}
+#gate .row>*{flex:none}.pw{position:relative}.pw input{width:100%;padding-right:46px}.row>.pw{flex:1 1 150px}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0!important;background:transparent!important;padding:6px;display:flex;align-items:center;color:#9aa3b2;line-height:0;cursor:pointer}.eye:hover{color:#e8ebf2}#gate .eye{color:#6c757d}#gate .eye:hover{color:#212529}#gate{max-width:380px;margin:10vh 8vw 0 auto;padding:28px;background:rgba(255,255,255,.96);color:#212529}@media(prefers-color-scheme:dark){#gate{background:rgba(23,28,38,.94);color:#e8ebf2}}#gate .logo{font-family:var(--serif);font-size:12px;text-align:center;letter-spacing:1.5px;text-transform:uppercase;color:var(--mut)}#gate h2{text-align:center;font:400 20px var(--serif);letter-spacing:2px;text-transform:uppercase;margin:6px 0 16px}
 @media(max-width:900px){#gate{margin:8vh auto 0}}
 @media(max-width:560px){.bar{font-size:0}.day{min-height:56px;padding:4px}.tab{padding:8px 11px}}
 </style>
@@ -103,7 +103,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
   <div class="logo">Templo de Rio de Janeiro Brasil</div><h2>Agenda de caravanas</h2>
   <div class="row" style="flex-direction:column">
     <input id="u" placeholder="Usuário ou e-mail" autocomplete="username">
-    <div class="pw"><input id="s" type="password" placeholder="Senha" autocomplete="current-password"><button type="button" class="eye" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar a senha">👁</button></div>
+    <div class="pw"><input id="s" type="password" placeholder="Senha" autocomplete="current-password"><button type="button" class="eye" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar a senha"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <button class="p" id="go">Entrar</button>
   </div>
   <div id="err" class="mut" style="margin-top:10px;text-align:center"></div>
@@ -300,7 +300,8 @@ async function doLogin(){try{
   const r=await api('/login',{method:'POST',body:JSON.stringify({usuario:$('#u').value.trim(),senha:$('#s').value})});
   $('#s').value='';$('#err').textContent='';sess=r;localStorage.setItem('sess',JSON.stringify(r));tab='manha';render();
 }catch(e){$('#err').textContent=e.message}}
-document.addEventListener('click',e=>{const b=e.target.closest('.eye');if(!b)return;const i=b.parentElement.querySelector('input');const ver=i.type==='password';i.type=ver?'text':'password';b.textContent=ver?'🙈':'👁'});
+const EYE_ON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',EYE_OFF='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5.6 19 2 12 2 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-2.2 3.2M1 1l22 22"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/></svg>';
+document.addEventListener('click',e=>{const b=e.target.closest('.eye');if(!b)return;const i=b.parentElement.querySelector('input');const ver=i.type==='password';i.type=ver?'text':'password';b.innerHTML=ver?EYE_OFF:EYE_ON});
 $('#go').onclick=doLogin;
 $('#s').onkeydown=e=>{if(e.key==='Enter')doLogin()};
 
@@ -384,14 +385,16 @@ async function viewLid(msg){
   const el=$('#v-lid');
   el.innerHTML=`<div class="card"><h2>Adicionar líder</h2>
     <div class="row"><input id="ln" placeholder="Nome do líder"><select id="lt"><option value="estaca">Estaca</option><option value="ala">Ala</option></select><input id="lo" placeholder="Unidade padrão (ex.: Juiz de Fora)"></div>
-    <div class="row"><input id="lu" placeholder="Usuário de acesso"><div class="pw"><input id="ls" type="password" placeholder="Senha (mín. 6)"><button type="button" class="eye" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar a senha">👁</button></div><button class="p" id="lc">Adicionar</button></div>
+    <div class="row"><input id="lu" placeholder="Usuário de acesso"><div class="pw"><input id="ls" type="password" placeholder="Senha (mín. 6)"><button type="button" class="eye" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar a senha"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button class="p" id="lc">Adicionar</button></div>
     <div id="am" class="mut" style="margin-top:8px">${msg||''}</div></div>
    <div class="card"><h2>Líderes (${lista.length})</h2>
     ${lista.map(e=>`<div class="li"><span><b>${esc(e.nome)}</b> · ${bdg(e.tipo)}${esc(e.origem)}<br><span class="mut" style="font-size:13px">usuário: ${esc(e.usuario)}</span></span>
-      <span><button class="sm" onclick="novaSenha(${e.id},'${esc(e.nome)}')">Redefinir senha</button> <button class="sm" onclick="remLider(${e.id},'${esc(e.nome)}')">Remover</button></span></div>`).join('')||'<div class="mut">Nenhum líder ainda.</div>'}</div>
+      <span><button class="sm" data-senha="${esc(e.id)}" data-nome="${esc(e.nome)}">Redefinir senha</button> <button class="sm" data-rem="${esc(e.id)}" data-nome="${esc(e.nome)}">Remover</button></span></div>`).join('')||'<div class="mut">Nenhum líder ainda.</div>'}</div>
    <div class="card"><h2>Capacidade por turno</h2>
     <div class="row"><input id="cp" type="number" min="1" placeholder="Atual: ${cal.capacidade_turno||'—'}"><button id="cc">Salvar</button></div>
     <div class="mut" style="margin-top:8px;font-size:13px">Define as cores do calendário (verde até 60%, amarelo até 90%, vermelho acima).</div></div>`;
+  document.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>remLider(b.dataset.rem,b.dataset.nome));
+  document.querySelectorAll('[data-senha]').forEach(b=>b.onclick=()=>novaSenha(b.dataset.senha,b.dataset.nome));
   $('#lc').onclick=async()=>{try{const r=await api('/admin/lideres',{method:'POST',body:JSON.stringify({nome:$('#ln').value,origem:$('#lo').value,tipo:$('#lt').value,usuario:$('#lu').value,senha:$('#ls').value})});viewLid('Líder adicionado. Usuário de acesso: '+r.usuario)}catch(e){$('#am').textContent=e.message}};
   $('#cc').onclick=async()=>{try{await api('/admin/capacidade',{method:'PUT',body:JSON.stringify({capacidade_turno:+$('#cp').value})});cal=await api('/calendario?mes='+mesKey());viewLid('Capacidade atualizada.')}catch(e){$('#am').textContent=e.message}};
 }
