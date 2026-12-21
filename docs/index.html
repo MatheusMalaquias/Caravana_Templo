@@ -216,7 +216,7 @@ async function rota(m,p,q,b){
   }
   if(m==='POST'&&p==='/minhas-caravanas/vistas'){unwrap(await sb.rpc('marcar_vistas'));return {ok:true}}
   if(m==='GET'&&p==='/admin/solicitacoes'){
-    const cols='id,data,turno,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,decidido_em,perfis(nome)';
+    const cols='id,serie,data,turno,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,decidido_em,perfis(nome)';
     const [a,b2]=await Promise.all([
       sb.from('caravanas').select(cols).eq('status','pendente').order('data').order('id').then(unwrap),
       sb.from('caravanas').select(cols).neq('status','pendente').order('decidido_em',{ascending:false}).limit(20).then(unwrap)]);
@@ -224,7 +224,11 @@ async function rota(m,p,q,b){
   }
   if(m==='POST'&&(mt=p.match(/^\/admin\/caravanas\/(\d+)\/decidir$/))){unwrap(await sb.rpc('decidir_caravana',{p_id:+mt[1],p_aprovar:b.aprovar,p_resposta:b.resposta||null}));return {ok:true}}
   if(m==='GET'&&p==='/admin/caravanas')
-    return unwrap(await sb.from('caravanas').select('id,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,perfis(nome)').eq('data',q.get('data')).eq('turno',q.get('turno')).order('id'));
+    return unwrap(await sb.from('caravanas').select('id,serie,unidade,tipo_unidade,pessoas,com_investidura,sem_investidura,transporte,status,resposta,perfis(nome)').eq('data',q.get('data')).eq('turno',q.get('turno')).order('id'));
+  if(m==='POST'&&p==='/admin/registrar'){
+    return unwrap(await sb.rpc('registrar_caravanas_admin',{p_lider:b.lider,p_tipo:b.tipo,p_unidade:b.unidade,p_data:b.data,p_turno:b.turno,p_com:b.com,p_sem:b.sem,p_transporte:b.transporte,p_repete:b.repete,p_vezes:b.vezes}));
+  }
+  if(m==='DELETE'&&(mt=p.match(/^\/admin\/serie\/(\d+)$/))){return unwrap(await sb.rpc('apagar_serie',{p_id:+mt[1]}))}
   if(m==='GET'&&p==='/admin/lideres')
     return unwrap(await sb.from('perfis').select('id,nome,origem,tipo,usuario').eq('role','lider').order('origem'));
   if(m==='GET'&&p==='/admin/unidades'){
@@ -343,18 +347,55 @@ function showDia(){
       <div class="stat"><b>${x.sem}</b><span>Sem investidura</span></div></div>`;
   h+=(isAdmin()?'<div id="admlist"></div>':'')+(isAdmin()?'':x.caravanas.map(c=>`<div class="li"><span>${bdg(c.tipo)}${esc(c.origem)}${c.transporte?' · '+esc(c.transporte):''}</span><span class="mut">${c.com} com · ${c.sem} sem · <b>${c.pessoas}</b></span></div>`).join('')||'<div class="mut">Nenhuma caravana neste turno.</div>');
   if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Solicitar ida neste dia</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Solicitações só podem ser feitas de terça a sábado.</div>'}
+  if(isAdmin()){h+=`<div class="row" style="margin-top:10px"><button class="p" id="regb">+ Registrar caravana (com repetição)</button></div><div id="regf"></div>`}
   el.innerHTML=h;
-  if(isAdmin())listaAdmin(sel,tab);
+  if(isAdmin()){listaAdmin(sel,tab);$('#regb').onclick=()=>formRegistrar(sel,tab)}
 }
 async function listaAdmin(dia,turno){
   const box=$('#admlist');if(!box)return;
-  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span><br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button></span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
+  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span>${c.serie?' <span class="mut" title="Faz parte de uma repetição">↻</span>':''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button>${c.serie?` <button class="sm" onclick="excluirSerie(${c.id})" title="Exclui esta e as próximas da repetição">Excluir esta e as seguintes</button>`:''}</span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
   try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
 }
 async function decidir(id,aprovar){
   const msg=prompt(aprovar?'Mensagem para o líder (opcional):':'Motivo da recusa (o líder vai ler):','');
   if(msg===null)return;
   try{await api(`/admin/caravanas/${id}/decidir`,{method:'POST',body:JSON.stringify({aprovar,resposta:msg})});await render()}catch(e){alert(e.message)}
+}
+async function excluirSerie(id){
+  if(!confirm('Excluir esta caravana e todas as seguintes da mesma repetição? Não dá para desfazer.'))return;
+  try{const n=await api('/admin/serie/'+id,{method:'DELETE'});alert(n+' caravana(s) excluída(s).');await render()}catch(e){alert(e.message)}
+}
+async function formRegistrar(dia,turno){
+  const box=$('#regf');if(!box)return;
+  const ls=await api('/admin/lideres');
+  if(!ls.length){box.innerHTML='<div class="mut" style="margin-top:8px">Cadastre um líder primeiro (aba Líderes).</div>';return}
+  box.innerHTML=`<div class="card" style="margin-top:10px"><h2>Registrar caravana</h2>
+   <div class="mut" style="font-size:13px;margin-bottom:8px">Fica aprovada na hora e aparece para o líder escolhido.</div>
+   <div class="row"><select id="rl">${ls.map(l=>`<option value="${l.id}" data-t="${l.tipo}" data-o="${esc(l.origem)}">${esc(l.nome)} — ${esc(l.origem)}</option>`).join('')}</select>
+   <select id="rtu"><option value="estaca">Estaca</option><option value="ala">Ala</option></select><input id="ru" placeholder="Nome da unidade"></div>
+   <div class="row"><input type="date" id="rd" value="${dia}"><select id="rt"><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
+   <select id="rtr"><option value="Ônibus">Ônibus</option><option value="Van">Van</option></select></div>
+   <div class="row"><div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Com investidura</label><input type="number" min="0" id="rc" style="width:100%"></div>
+   <div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Sem investidura</label><input type="number" min="0" id="rs" style="width:100%"></div></div>
+   <div class="row"><select id="rr"><option value="nenhuma">Não repete</option><option value="semanal">Toda semana</option><option value="quinzenal">A cada 15 dias (quinzenal)</option><option value="mensal">Todo mês (mesmo dia da semana)</option></select>
+   <input type="number" min="2" max="52" id="rv" value="4" style="max-width:110px" class="hide" title="Quantas vezes">
+   <span id="rvl" class="mut hide" style="align-self:center">vezes no total</span></div>
+   <div class="row"><button class="p" id="rok">Registrar</button><button id="rno">Fechar</button></div>
+   <div id="rmsg" style="margin-top:8px"></div></div>`;
+  const preencher=()=>{const o=$('#rl').selectedOptions[0];$('#rtu').value=o.dataset.t||'estaca';$('#ru').value=o.dataset.o||''};
+  $('#rl').onchange=preencher;preencher();$('#rt').value=turno;
+  $('#rr').onchange=()=>{const r=$('#rr').value!=='nenhuma';$('#rv').classList.toggle('hide',!r);$('#rvl').classList.toggle('hide',!r)};
+  $('#rno').onclick=()=>{box.innerHTML=''};
+  $('#rok').onclick=async()=>{
+    const m=$('#rmsg');m.textContent='';
+    try{
+      const rep=$('#rr').value;
+      const r=await api('/admin/registrar',{method:'POST',body:JSON.stringify({lider:$('#rl').value,tipo:$('#rtu').value,unidade:$('#ru').value,data:$('#rd').value,turno:$('#rt').value,com:+$('#rc').value||0,sem:+$('#rs').value||0,transporte:$('#rtr').value,repete:rep,vezes:rep==='nenhuma'?1:(+$('#rv').value||0)})});
+      const ok=r.filter(x=>x.ok),no=r.filter(x=>!x.ok);
+      cal=await api('/calendario?mes='+mesKey());load();
+      alert(ok.length+' caravana(s) registrada(s).'+(no.length?'\n\nNão registradas:\n'+no.map(x=>'• '+br(x.dia)+' — '+x.motivo).join('\n'):''));
+    }catch(e){m.textContent=e.message.replace(/^Value error, /,'')}
+  };
 }
 async function excluirAdmin(id){
   if(!confirm('Excluir esta caravana? A vaga volta a ficar disponível e o líder não poderá recuperá-la.'))return;

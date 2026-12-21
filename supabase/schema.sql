@@ -53,6 +53,8 @@ alter table public.caravanas add column if not exists status text not null defau
 alter table public.caravanas add column if not exists resposta text;
 alter table public.caravanas add column if not exists decidido_em timestamptz;
 alter table public.caravanas add column if not exists visto_lider boolean not null default true;
+-- Caravanas criadas pelo administrador com repetição compartilham a mesma série.
+alter table public.caravanas add column if not exists serie uuid;
 alter table public.caravanas alter column status set default 'pendente';
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'caravanas_status_check') then
@@ -167,6 +169,80 @@ begin
   if not found then raise exception 'Caravana não encontrada'; end if;
 end $$;
 
+-- O administrador registra uma caravana (já aprovada) para um líder, com repetição opcional:
+-- semanal, quinzenal (de 14 em 14 dias, mesmo dia da semana) ou mensal (mesmo dia da semana e
+-- mesma posição no mês, ex.: 2º sábado). Datas fechadas, inexistentes ou sem vaga de investidura
+-- são puladas e informadas; as demais são criadas.
+create or replace function public.registrar_caravanas_admin(
+  p_lider uuid, p_tipo text, p_unidade text, p_data date, p_turno text,
+  p_com int, p_sem int, p_transporte text, p_repete text, p_vezes int
+) returns table(dia date, ok boolean, motivo text)
+language plpgsql security definer set search_path = public as $$
+declare
+  cap int; usado int; n int; i int; d date; serie_id uuid := gen_random_uuid();
+  com int := coalesce(p_com,0); sem int := coalesce(p_sem,0);
+  ordem int; d1 date;
+begin
+  perform public.exigir_admin();
+  if not exists (select 1 from public.perfis where id = p_lider and role = 'lider') then raise exception 'Escolha o líder responsável'; end if;
+  if p_tipo not in ('estaca','ala') then raise exception 'Tipo de unidade inválido'; end if;
+  if coalesce(trim(p_unidade),'') = '' then raise exception 'Informe o nome da unidade'; end if;
+  if p_data is null or extract(isodow from p_data) not between 2 and 6 then raise exception 'A primeira data precisa ser de terça a sábado'; end if;
+  if p_turno not in ('manha','tarde') then raise exception 'Turno inválido'; end if;
+  if p_transporte is null or p_transporte not in ('Van','Ônibus') then raise exception 'Escolha o transporte: Van ou Ônibus'; end if;
+  if com < 0 or sem < 0 or com > 1000 or sem > 1000 or com + sem < 1 then raise exception 'Quantidade inválida'; end if;
+  if coalesce(p_repete,'nenhuma') not in ('nenhuma','semanal','quinzenal','mensal') then raise exception 'Repetição inválida'; end if;
+  n := case when coalesce(p_repete,'nenhuma') = 'nenhuma' then 1 else coalesce(p_vezes, 0) end;
+  if n < 1 or n > 52 then raise exception 'Informe de 2 a 52 ocorrências'; end if;
+  if coalesce(p_repete,'nenhuma') <> 'nenhuma' and n < 2 then raise exception 'Informe de 2 a 52 ocorrências'; end if;
+
+  select valor::int into cap from public.config where chave = 'capacidade_turno';
+  ordem := (extract(day from p_data)::int - 1) / 7 + 1;
+
+  for i in 0 .. n - 1 loop
+    if p_repete = 'semanal' then d := p_data + 7 * i;
+    elsif p_repete = 'quinzenal' then d := p_data + 14 * i;
+    elsif p_repete = 'mensal' then
+      d1 := (date_trunc('month', p_data) + make_interval(months => i))::date;
+      d := d1 + ((extract(isodow from p_data)::int - extract(isodow from d1)::int + 7) % 7) + 7 * (ordem - 1);
+      if date_trunc('month', d) <> date_trunc('month', d1) then
+        dia := d1; ok := false; motivo := 'Em ' || to_char(d1, 'MM/YYYY') || ' não existe essa ocorrência do dia da semana (ex.: 5º sábado)'; return next; continue;
+      end if;
+    else d := p_data;
+    end if;
+    dia := d;
+    if extract(isodow from d) not between 2 and 6 then
+      ok := false; motivo := 'Dia fechado'; return next; continue;
+    end if;
+    perform pg_advisory_xact_lock(hashtext(d::text || p_turno));
+    select coalesce(sum(c.com_investidura), 0) into usado from public.caravanas c
+     where c.data = d and c.turno = p_turno and c.status = 'aprovada';
+    if usado + com > cap then
+      ok := false; motivo := 'Sem vagas de investidura (restam ' || greatest(0, cap - usado) || ')'; return next; continue;
+    end if;
+    insert into public.caravanas(lider_id, data, turno, com_investidura, sem_investidura, transporte, unidade, tipo_unidade,
+                                 status, resposta, decidido_em, visto_lider, serie)
+    values (p_lider, d, p_turno, com, sem, p_transporte, trim(p_unidade), p_tipo,
+            'aprovada', 'Registrada pelo templo', now(), false,
+            case when n > 1 then serie_id end);
+    ok := true; motivo := null; return next;
+  end loop;
+end $$;
+
+-- O administrador exclui esta caravana e todas as seguintes da mesma série (repetição).
+create or replace function public.apagar_serie(p_id bigint) returns int
+language plpgsql security definer set search_path = public as $$
+declare c public.caravanas; n int;
+begin
+  perform public.exigir_admin();
+  select * into c from public.caravanas where id = p_id;
+  if not found then raise exception 'Caravana não encontrada'; end if;
+  if c.serie is null then raise exception 'Esta caravana não faz parte de uma repetição'; end if;
+  delete from public.caravanas where serie = c.serie and data >= c.data;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- O administrador aprova ou recusa uma solicitação. Aprovar exige vagas livres no turno.
 create or replace function public.decidir_caravana(p_id bigint, p_aprovar boolean, p_resposta text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -260,7 +336,7 @@ declare f text;
 begin
   foreach f in array array[
     'meu_papel()', 'exigir_admin()', 'calendario_mes(text)',
-    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)',
+    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)', 'registrar_caravanas_admin(uuid,text,text,date,text,int,int,text,text,int)', 'apagar_serie(bigint)',
     'definir_capacidade(int)', 'decidir_caravana(bigint,boolean,text)', 'marcar_vistas()', 'criar_perfil(uuid,text,text,text,text)',
     'descartar_login_sem_perfil(uuid)', 'redefinir_senha(uuid,text)', 'remover_lider(uuid)'
   ] loop
