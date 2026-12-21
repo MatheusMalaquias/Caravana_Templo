@@ -123,6 +123,7 @@ begin
   if v.id is null or v.role <> 'lider' then raise exception 'Apenas líderes de caravana podem cadastrar'; end if;
   if p_data is null or extract(isodow from p_data) not between 2 and 6 then raise exception 'Solicitações só podem ser feitas de terça a sábado (domingo e segunda o templo está fechado)'; end if;
   if p_turno not in ('manha','tarde') then raise exception 'Turno inválido'; end if;
+  if p_transporte is null or p_transporte not in ('Van','Ônibus') then raise exception 'Escolha o transporte: Van ou Ônibus'; end if;
   if com < 0 or sem < 0 or com > 1000 or sem > 1000 then raise exception 'Quantidade inválida'; end if;
   if com + sem < 1 then raise exception 'Informe ao menos uma pessoa'; end if;
   if coalesce(p_tipo, v.tipo) not in ('estaca','ala') then raise exception 'Tipo de unidade inválido'; end if;
@@ -157,13 +158,12 @@ begin
   return p_id;
 end $$;
 
--- Líder apaga as próprias caravanas; o administrador apaga qualquer uma.
+-- Só o administrador cancela/apaga uma caravana (o líder só solicita, para manter o histórico).
 create or replace function public.apagar_caravana(p_id bigint) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   delete from public.caravanas
-   where id = p_id
-     and (public.meu_papel() = 'admin' or (public.meu_papel() = 'lider' and lider_id = auth.uid()));
+   where id = p_id and public.meu_papel() = 'admin';
   if not found then raise exception 'Caravana não encontrada'; end if;
 end $$;
 

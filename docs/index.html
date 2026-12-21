@@ -439,7 +439,7 @@ async function viewMin(){
   $('#v-min').innerHTML=`<div class="card"><h2>Minhas solicitações — ${esc(sess.nome)}</h2>`+(lista.map(c=>
    `<div class="li"><span><b>${br(c.data)}</b> · ${TN[c.turno]} · ${bdg(c.tipo_unidade)}${esc(c.unidade)} · ${c.pessoas} pessoas${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${c.status==='aprovada'?'Aprovada — podem ir':c.status==='recusada'?'Recusada — não podem ir':'Aguardando o templo'}</span>
      <br><span class="mut" style="font-size:13px">${c.com_investidura} com investidura · ${c.sem_investidura} sem investidura${c.resposta?' · Resposta do templo: “'+esc(c.resposta)+'”':''}</span></span>
-     <span><button class="sm" onclick='abrirForm(${JSON.stringify(c)})'>Editar</button> <button class="sm" onclick="apagar(${c.id})">Cancelar</button></span></div>`).join('')||'<div class="mut">Nenhuma solicitação ainda. Clique em um dia (terça a sábado) do calendário para pedir.</div>')+'</div>';
+     <span><button class="sm" onclick='abrirForm(${JSON.stringify(c)})'>Editar</button></span></div>`).join('')||'<div class="mut">Nenhuma solicitação ainda. Clique em um dia (terça a sábado) do calendário para pedir.</div>')+'</div>';
   if(lista.some(c=>!c.visto_lider)){try{await api('/minhas-caravanas/vistas',{method:'POST'});setTimeout(badges,300)}catch(e){}}
 }
 function diasAbertos(extra){
@@ -454,7 +454,7 @@ async function abrirForm(c,d,t){
    <div class="row"><select id="ftu"><option value="estaca">Estaca</option><option value="ala">Ala</option></select><input id="fu" placeholder="Nome da unidade" value="${esc(c.unidade||sess.origem)}"></div>
    <div class="row"><select id="fd">${diasAbertos(dt).map(x=>`<option value="${x}" ${x===dt?'selected':''}>${dsem(x)} ${br(x)}</option>`).join('')}</select>
    <select id="ft"><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
-   <input id="ftr" placeholder="Ônibus, van..." value="${esc(c.transporte||'')}"></div>
+   <select id="ftr"><option value="" disabled ${['Van','Ônibus'].includes(c.transporte)?'':'selected'}>Transporte…</option><option value="Ônibus" ${c.transporte==='Ônibus'?'selected':''}>Ônibus</option><option value="Van" ${c.transporte==='Van'?'selected':''}>Van</option></select></div>
    <div class="row"><div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Com investidura</label><input type="number" min="0" id="fc" style="width:100%" value="${c.com_investidura||''}"></div>
    <div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Sem investidura</label><input type="number" min="0" id="fs" style="width:100%" value="${c.sem_investidura||''}"></div></div>
    <div class="row"><button class="p" id="sv">Enviar solicitação</button><button id="cx">Cancelar</button></div><div id="vg" style="margin-top:10px;font-weight:600"></div><div id="ferr" class="mut" style="margin-top:8px"></div></div>`);
@@ -472,12 +472,12 @@ async function abrirForm(c,d,t){
   }catch(e){}};
   ['fd','ft','fc','fs'].forEach(i=>$('#'+i).oninput=vagas);vagas();
   $('#sv').onclick=async()=>{try{
+    if(!$('#ftr').value)throw new Error('Escolha o transporte: Van ou Ônibus');
     const b={data:$('#fd').value,turno:$('#ft').value,com_investidura:+$('#fc').value||0,sem_investidura:+$('#fs').value||0,transporte:$('#ftr').value||null,tipo_unidade:$('#ftu').value,unidade:$('#fu').value.trim()||null};
     await api(c.id?'/caravanas/'+c.id:'/caravanas',{method:c.id?'PUT':'POST',body:JSON.stringify(b)});
     tab='min';render();
   }catch(e){$('#ferr').textContent=e.message.replace(/^Value error, /,'')}};
 }
-async function apagar(id){if(confirm('Cancelar esta solicitação?')){await api('/caravanas/'+id,{method:'DELETE'});render()}}
 
 (async()=>{
   if(!CONFIG_OK){$('#err').textContent='Falta configurar docs/config.js (URL e chave do Supabase).'}

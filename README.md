@@ -22,7 +22,7 @@ O login do administrador é o usuário `admin` e a senha do passo 2. Os líderes
 4. Só as solicitações **aprovadas** contam no calendário e nas vagas.
 
 ## Regras (aplicadas no banco, não só na tela)
-- Líderes só solicitam de **terça a sábado** (domingo e segunda: fechado) e só enxergam/editam as suas. Editar uma solicitação aprovada a devolve para análise.
+- Líderes só solicitam de **terça a sábado** (domingo e segunda: fechado) e só enxergam/editam as suas. Editar uma solicitação aprovada a devolve para análise. O líder **não cancela** (para manter o histórico); só o administrador exclui. O transporte é escolhido entre Van e Ônibus.
 - Cada turno aceita no máximo **120 pessoas com investidura** (configurável), contando só as aprovadas; verde até 79, amarelo de 80 até o limite, vermelho quando lota. Quem vai sem investidura não entra na conta. Aprovar exige vagas livres.
 - Todos os usuários logados veem a ocupação por dia, sem dados pessoais.
 
