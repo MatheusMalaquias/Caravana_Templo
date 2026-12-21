@@ -17,7 +17,9 @@ create table if not exists public.config (
   chave text primary key,
   valor text not null
 );
-insert into public.config(chave, valor) values ('capacidade_turno', '224') on conflict do nothing;
+insert into public.config(chave, valor) values ('capacidade_turno', '120') on conflict do nothing;
+-- O limite agora conta só quem tem investidura (antes era o total de pessoas, 224).
+update public.config set valor = '120' where chave = 'capacidade_turno' and valor = '224';
 
 create table if not exists public.caravanas (
   id              bigint generated always as identity primary key,
@@ -32,8 +34,17 @@ create table if not exists public.caravanas (
   unidade         text not null,
   tipo_unidade    text not null check (tipo_unidade in ('estaca','ala')),
   created_at      timestamptz not null default now(),
-  check (extract(isodow from data) = 6)
+  check (extract(isodow from data) between 2 and 6)
 );
+do $$
+declare r record;
+begin
+  for r in select conname from pg_constraint
+           where conrelid = 'public.caravanas'::regclass and contype = 'c' and pg_get_constraintdef(oid) ilike '%isodow%' loop
+    execute format('alter table public.caravanas drop constraint %I', r.conname);
+  end loop;
+  alter table public.caravanas add constraint caravanas_dia_check check (extract(isodow from data) between 2 and 6);
+end $$;
 create index if not exists caravanas_data_turno on public.caravanas(data, turno);
 
 -- Fluxo de solicitação: o líder pede, o administrador (templo) aprova ou recusa.
@@ -100,7 +111,7 @@ begin
 end $$;
 
 -- Cria (como solicitação pendente) ou edita (volta para análise) uma caravana do líder logado.
--- Garante sábado e que o pedido caiba nas vagas ainda livres (aprovadas).
+-- Garante terça a sábado e que as pessoas COM investidura caibam no limite do turno (aprovadas).
 create or replace function public.salvar_caravana(
   p_id bigint, p_data date, p_turno text, p_com int, p_sem int,
   p_transporte text, p_tipo text, p_unidade text
@@ -110,7 +121,7 @@ declare v public.perfis; cap int; usado int; novo bigint; com int := coalesce(p_
 begin
   select * into v from public.perfis where id = auth.uid();
   if v.id is null or v.role <> 'lider' then raise exception 'Apenas líderes de caravana podem cadastrar'; end if;
-  if p_data is null or extract(isodow from p_data) <> 6 then raise exception 'Caravanas só podem ser cadastradas para sábados'; end if;
+  if p_data is null or extract(isodow from p_data) not between 2 and 6 then raise exception 'Solicitações só podem ser feitas de terça a sábado (domingo e segunda o templo está fechado)'; end if;
   if p_turno not in ('manha','tarde') then raise exception 'Turno inválido'; end if;
   if com < 0 or sem < 0 or com > 1000 or sem > 1000 then raise exception 'Quantidade inválida'; end if;
   if com + sem < 1 then raise exception 'Informe ao menos uma pessoa'; end if;
@@ -124,10 +135,10 @@ begin
   end if;
 
   select valor::int into cap from public.config where chave = 'capacidade_turno';
-  select coalesce(sum(pessoas), 0) into usado from public.caravanas
+  select coalesce(sum(com_investidura), 0) into usado from public.caravanas
    where data = p_data and turno = p_turno and status = 'aprovada' and id is distinct from p_id;
-  if usado + com + sem > cap then
-    raise exception 'Este turno só tem % vaga(s) disponível(is) (capacidade %). Reduza o número de pessoas ou escolha outro turno/sábado.',
+  if usado + com > cap then
+    raise exception 'Este turno só tem % vaga(s) de investidura disponível(is) (limite %). Reduza o número de pessoas com investidura ou escolha outro turno/dia.',
       greatest(0, cap - usado), cap;
   end if;
 
@@ -167,11 +178,11 @@ begin
   perform pg_advisory_xact_lock(hashtext(c.data::text || c.turno));
   if p_aprovar then
     select valor::int into cap from public.config where chave = 'capacidade_turno';
-    select coalesce(sum(pessoas), 0) into usado from public.caravanas
+    select coalesce(sum(com_investidura), 0) into usado from public.caravanas
      where data = c.data and turno = c.turno and status = 'aprovada' and id <> p_id;
-    if usado + c.pessoas > cap then
-      raise exception 'Não há vagas suficientes: restam % de % neste turno e a solicitação é de % pessoas.',
-        greatest(0, cap - usado), cap, c.pessoas;
+    if usado + c.com_investidura > cap then
+      raise exception 'Não há vagas de investidura suficientes: restam % de % neste turno e a solicitação tem % com investidura.',
+        greatest(0, cap - usado), cap, c.com_investidura;
     end if;
   end if;
   update public.caravanas
