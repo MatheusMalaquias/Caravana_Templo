@@ -243,6 +243,21 @@ begin
   return n;
 end $$;
 
+-- O administrador exclui só as caravanas do MÊS desta, dentro da mesma série; meses anteriores e seguintes ficam.
+create or replace function public.apagar_serie_mes(p_id bigint) returns int
+language plpgsql security definer set search_path = public as $$
+declare c public.caravanas; n int;
+begin
+  perform public.exigir_admin();
+  select * into c from public.caravanas where id = p_id;
+  if not found then raise exception 'Caravana não encontrada'; end if;
+  if c.serie is null then raise exception 'Esta caravana não faz parte de uma repetição'; end if;
+  delete from public.caravanas
+   where serie = c.serie and date_trunc('month', data) = date_trunc('month', c.data);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- O administrador aprova ou recusa uma solicitação. Aprovar exige vagas livres no turno.
 create or replace function public.decidir_caravana(p_id bigint, p_aprovar boolean, p_resposta text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -336,7 +351,7 @@ declare f text;
 begin
   foreach f in array array[
     'meu_papel()', 'exigir_admin()', 'calendario_mes(text)',
-    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)', 'registrar_caravanas_admin(uuid,text,text,date,text,int,int,text,text,int)', 'apagar_serie(bigint)',
+    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)', 'registrar_caravanas_admin(uuid,text,text,date,text,int,int,text,text,int)', 'apagar_serie(bigint)', 'apagar_serie_mes(bigint)',
     'definir_capacidade(int)', 'decidir_caravana(bigint,boolean,text)', 'marcar_vistas()', 'criar_perfil(uuid,text,text,text,text)',
     'descartar_login_sem_perfil(uuid)', 'redefinir_senha(uuid,text)', 'remover_lider(uuid)'
   ] loop

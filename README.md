@@ -22,7 +22,7 @@ O login do administrador é o usuário `admin` e a senha do passo 2. Os líderes
 4. Só as solicitações **aprovadas** contam no calendário e nas vagas.
 
 ## Regras (aplicadas no banco, não só na tela)
-- Líderes só solicitam de **terça a sábado** (domingo e segunda: fechado) e só enxergam/editam as suas. Editar uma solicitação aprovada a devolve para análise. O administrador também pode **registrar caravanas já aprovadas** para um líder, com repetição (semanal, a cada 15 dias/quinzenal = 14 dias, ou mensal = mesmo dia da semana e posição no mês); datas fechadas ou sem vaga são puladas e informadas, e dá para excluir uma série a partir de uma data. O líder **não cancela** (para manter o histórico); só o administrador exclui. O transporte é escolhido entre Van e Ônibus.
+- Líderes só solicitam de **terça a sábado** (domingo e segunda: fechado) e só enxergam/editam as suas. Editar uma solicitação aprovada a devolve para análise. O administrador também pode **registrar caravanas já aprovadas** para um líder, com repetição (semanal, a cada 15 dias/quinzenal = 14 dias, ou mensal = mesmo dia da semana e posição no mês); datas fechadas ou sem vaga são puladas e informadas, e dá para excluir uma série a partir de uma data ou só um mês dela. O líder **não cancela** (para manter o histórico); só o administrador exclui. O transporte é escolhido entre Van e Ônibus.
 - Cada turno aceita no máximo **120 pessoas com investidura** (configurável), contando só as aprovadas; verde até 79, amarelo de 80 até o limite, vermelho quando lota. Quem vai sem investidura não entra na conta. Aprovar exige vagas livres.
 - Todos os usuários logados veem a ocupação por dia, sem dados pessoais.
 

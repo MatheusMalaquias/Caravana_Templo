@@ -228,7 +228,7 @@ async function rota(m,p,q,b){
   if(m==='POST'&&p==='/admin/registrar'){
     return unwrap(await sb.rpc('registrar_caravanas_admin',{p_lider:b.lider,p_tipo:b.tipo,p_unidade:b.unidade,p_data:b.data,p_turno:b.turno,p_com:b.com,p_sem:b.sem,p_transporte:b.transporte,p_repete:b.repete,p_vezes:b.vezes}));
   }
-  if(m==='DELETE'&&(mt=p.match(/^\/admin\/serie\/(\d+)$/))){return unwrap(await sb.rpc('apagar_serie',{p_id:+mt[1]}))}
+  if(m==='DELETE'&&(mt=p.match(/^\/admin\/serie\/(\d+)(\/mes)?$/))){return unwrap(await sb.rpc(mt[2]?'apagar_serie_mes':'apagar_serie',{p_id:+mt[1]}))}
   if(m==='GET'&&p==='/admin/lideres')
     return unwrap(await sb.from('perfis').select('id,nome,origem,tipo,usuario').eq('role','lider').order('origem'));
   if(m==='GET'&&p==='/admin/unidades'){
@@ -353,7 +353,7 @@ function showDia(){
 }
 async function listaAdmin(dia,turno){
   const box=$('#admlist');if(!box)return;
-  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span>${c.serie?' <span class="mut" title="Faz parte de uma repetição">↻</span>':''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button>${c.serie?` <button class="sm" onclick="excluirSerie(${c.id})" title="Exclui esta e as próximas da repetição">Excluir esta e as seguintes</button>`:''}</span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
+  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span>${c.serie?' <span class="mut" title="Faz parte de uma repetição">↻</span>':''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button>${c.serie?` <button class="sm" onclick="excluirSerie(${c.id},true)" title="Exclui todas desta repetição neste mês; os outros meses ficam">Excluir o mês</button> <button class="sm" onclick="excluirSerie(${c.id})" title="Exclui esta e as próximas da repetição">Excluir esta e as seguintes</button>`:''}</span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
   try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
 }
 async function decidir(id,aprovar){
@@ -361,9 +361,9 @@ async function decidir(id,aprovar){
   if(msg===null)return;
   try{await api(`/admin/caravanas/${id}/decidir`,{method:'POST',body:JSON.stringify({aprovar,resposta:msg})});await render()}catch(e){alert(e.message)}
 }
-async function excluirSerie(id){
-  if(!confirm('Excluir esta caravana e todas as seguintes da mesma repetição? Não dá para desfazer.'))return;
-  try{const n=await api('/admin/serie/'+id,{method:'DELETE'});alert(n+' caravana(s) excluída(s).');await render()}catch(e){alert(e.message)}
+async function excluirSerie(id,mes){
+  if(!confirm(mes?'Excluir todas as caravanas desta repetição que caem neste mês? Os meses anteriores e seguintes ficam. Não dá para desfazer.':'Excluir esta caravana e todas as seguintes da mesma repetição? Não dá para desfazer.'))return;
+  try{const n=await api('/admin/serie/'+id+(mes?'/mes':''),{method:'DELETE'});alert(n+' caravana(s) excluída(s).');await render()}catch(e){alert(e.message)}
 }
 async function formRegistrar(dia,turno){
   const box=$('#regf');if(!box)return;
