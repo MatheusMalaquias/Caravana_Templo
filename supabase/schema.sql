@@ -258,6 +258,74 @@ begin
   return n;
 end $$;
 
+-- O administrador exclui TODA a repetição (todos os meses, passados e futuros).
+create or replace function public.apagar_serie_toda(p_id bigint) returns int
+language plpgsql security definer set search_path = public as $$
+declare c public.caravanas; n int;
+begin
+  perform public.exigir_admin();
+  select * into c from public.caravanas where id = p_id;
+  if not found then raise exception 'Caravana não encontrada'; end if;
+  if c.serie is null then raise exception 'Esta caravana não faz parte de uma repetição'; end if;
+  delete from public.caravanas where serie = c.serie;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- O administrador altera qualquer caravana (líder, unidade, data, turno, pessoas, transporte).
+-- p_escopo: 'esta' | 'seguintes' | 'todas' (da mesma repetição). A data só muda na caravana editada;
+-- os demais campos valem para todas do escopo. A situação (pendente/aprovada/recusada) é mantida;
+-- caravanas aprovadas continuam respeitando o limite de investidura (tudo ou nada).
+create or replace function public.editar_caravana_admin(
+  p_id bigint, p_lider uuid, p_tipo text, p_unidade text, p_data date, p_turno text,
+  p_com int, p_sem int, p_transporte text, p_escopo text
+) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  c public.caravanas; r public.caravanas; cap int; usado int; n int := 0; nova date;
+  com int := coalesce(p_com,0); sem int := coalesce(p_sem,0);
+begin
+  perform public.exigir_admin();
+  select * into c from public.caravanas where id = p_id;
+  if not found then raise exception 'Caravana não encontrada'; end if;
+  if not exists (select 1 from public.perfis where id = p_lider and role = 'lider') then raise exception 'Escolha o líder responsável'; end if;
+  if p_tipo not in ('estaca','ala') then raise exception 'Tipo de unidade inválido'; end if;
+  if coalesce(trim(p_unidade),'') = '' then raise exception 'Informe o nome da unidade'; end if;
+  if p_data is null or extract(isodow from p_data) not between 2 and 6 then raise exception 'A data precisa ser de terça a sábado'; end if;
+  if p_turno not in ('manha','tarde') then raise exception 'Turno inválido'; end if;
+  if p_transporte is null or p_transporte not in ('Van','Ônibus') then raise exception 'Escolha o transporte: Van ou Ônibus'; end if;
+  if com < 0 or sem < 0 or com > 1000 or sem > 1000 or com + sem < 1 then raise exception 'Quantidade inválida'; end if;
+  if coalesce(p_escopo,'esta') not in ('esta','seguintes','todas') then raise exception 'Escopo inválido'; end if;
+  if p_escopo <> 'esta' and c.serie is null then raise exception 'Esta caravana não faz parte de uma repetição'; end if;
+
+  select valor::int into cap from public.config where chave = 'capacidade_turno';
+  for r in
+    select * from public.caravanas
+     where id = p_id
+        or (coalesce(p_escopo,'esta') = 'todas' and serie = c.serie)
+        or (p_escopo = 'seguintes' and serie = c.serie and data >= c.data)
+     order by data
+  loop
+    nova := case when r.id = p_id then p_data else r.data end;
+    perform pg_advisory_xact_lock(hashtext(nova::text || p_turno));
+    if r.status = 'aprovada' then
+      select coalesce(sum(com_investidura), 0) into usado from public.caravanas
+       where data = nova and turno = p_turno and status = 'aprovada' and id <> r.id;
+      if usado + com > cap then
+        raise exception 'Em % não há vagas de investidura suficientes (restam % de %). Nada foi alterado.',
+          to_char(nova, 'DD/MM/YYYY'), greatest(0, cap - usado), cap;
+      end if;
+    end if;
+    update public.caravanas
+       set lider_id = p_lider, tipo_unidade = p_tipo, unidade = trim(p_unidade), data = nova, turno = p_turno,
+           com_investidura = com, sem_investidura = sem, transporte = p_transporte,
+           visto_lider = case when lider_id = p_lider then visto_lider else false end
+     where id = r.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
 -- O administrador aprova ou recusa uma solicitação. Aprovar exige vagas livres no turno.
 create or replace function public.decidir_caravana(p_id bigint, p_aprovar boolean, p_resposta text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -351,7 +419,7 @@ declare f text;
 begin
   foreach f in array array[
     'meu_papel()', 'exigir_admin()', 'calendario_mes(text)',
-    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)', 'registrar_caravanas_admin(uuid,text,text,date,text,int,int,text,text,int)', 'apagar_serie(bigint)', 'apagar_serie_mes(bigint)',
+    'salvar_caravana(bigint,date,text,int,int,text,text,text)', 'apagar_caravana(bigint)', 'registrar_caravanas_admin(uuid,text,text,date,text,int,int,text,text,int)', 'apagar_serie(bigint)', 'apagar_serie_mes(bigint)', 'apagar_serie_toda(bigint)', 'editar_caravana_admin(bigint,uuid,text,text,date,text,int,int,text,text)',
     'definir_capacidade(int)', 'decidir_caravana(bigint,boolean,text)', 'marcar_vistas()', 'criar_perfil(uuid,text,text,text,text)',
     'descartar_login_sem_perfil(uuid)', 'redefinir_senha(uuid,text)', 'remover_lider(uuid)'
   ] loop
