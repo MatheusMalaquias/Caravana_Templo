@@ -457,7 +457,7 @@ async function abrirForm(c,d,t){
    <select id="ftr"><option value="" disabled ${['Van','Ônibus'].includes(c.transporte)?'':'selected'}>Transporte…</option><option value="Ônibus" ${c.transporte==='Ônibus'?'selected':''}>Ônibus</option><option value="Van" ${c.transporte==='Van'?'selected':''}>Van</option></select></div>
    <div class="row"><div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Com investidura</label><input type="number" min="0" id="fc" style="width:100%" value="${c.com_investidura||''}"></div>
    <div style="flex:1 1 150px"><label class="mut" style="font-size:12px">Sem investidura</label><input type="number" min="0" id="fs" style="width:100%" value="${c.sem_investidura||''}"></div></div>
-   <div class="row"><button class="p" id="sv">Enviar solicitação</button><button id="cx">Cancelar</button></div><div id="vg" style="margin-top:10px;font-weight:600"></div><div id="ferr" class="mut" style="margin-top:8px"></div></div>`);
+   <div class="row"><button class="p" id="sv">Enviar solicitação</button><button id="cx">Voltar</button></div><div id="vg" style="margin-top:10px;font-weight:600"></div><div id="ferr" class="mut" style="margin-top:8px"></div></div>`);
   $('#ft').value=c.turno||t||'manha';$('#ftu').value=c.tipo_unidade||sess.tipo||'estaca';
   $('#cx').onclick=()=>render();
   const mine=(c.com_investidura||0);
