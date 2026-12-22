@@ -352,10 +352,11 @@ function showDia(){
   el.innerHTML=h;
   if(isAdmin()){listaAdmin(sel,tab);$('#regb').onclick=()=>formRegistrar(sel,tab)}
 }
+const ADM={};
 async function listaAdmin(dia,turno){
   const box=$('#admlist');if(!box)return;
-  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span>${c.serie?' <span class="mut" title="Faz parte de uma repetição">↻</span>':''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick='formRegistrar(sel,tab,${JSON.stringify(c)})'>Editar</button> <button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button>${c.serie?`<br><span style="font-size:12px" class="mut">Repetição:</span> <button class="sm" onclick="excluirSerie(${c.id},'mes')">Excluir o mês</button> <button class="sm" onclick="excluirSerie(${c.id},'seguintes')">Esta e as seguintes</button> <button class="sm" onclick="excluirSerie(${c.id},'toda')">Todos os meses</button>`:''}</span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
-  try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
+  const rows=x=>x.length?x.map(c=>`<div class="li"><span>${bdg(c.tipo_unidade)}${esc(c.unidade)}${c.transporte?' · '+esc(c.transporte):''} <span class="st ${c.status}">${ST[c.status]}</span>${c.serie?' <span class="mut" title="Faz parte de uma repetição">↻</span>':''}<br><span class="mut" style="font-size:13px">líder: ${esc(c.perfis&&c.perfis.nome)}${c.resposta?' · “'+esc(c.resposta)+'”':''}</span></span><span class="mut" style="text-align:right">${c.com_investidura} com · ${c.sem_investidura} sem · <b>${c.pessoas}</b><br>${c.status==='pendente'?`<button class="p sm" onclick="decidir(${c.id},true)">Aprovar</button> <button class="sm" onclick="decidir(${c.id},false)">Recusar</button> `:''}<button class="sm" onclick="formRegistrar(sel,tab,ADM[${c.id}])">Editar</button> <button class="sm" onclick="excluirAdmin(${c.id})">Excluir</button>${c.serie?`<br><span style="font-size:12px" class="mut">Repetição:</span> <button class="sm" onclick="excluirSerie(${c.id},'mes')">Excluir o mês</button> <button class="sm" onclick="excluirSerie(${c.id},'seguintes')">Esta e as seguintes</button> <button class="sm" onclick="excluirSerie(${c.id},'toda')">Todos os meses</button>`:''}</span></div>`).join(''):'<div class="mut">Nenhuma caravana neste turno.</div>';
+  try{const r=await api(`/admin/caravanas?data=${dia}&turno=${turno}`);r.forEach(c=>ADM[c.id]=c);if(dia===sel&&turno===tab)box.innerHTML=rows(r)}catch(e){box.textContent=e.message}
 }
 async function decidir(id,aprovar){
   const msg=prompt(aprovar?'Mensagem para o líder (opcional):':'Motivo da recusa (o líder vai ler):','');
@@ -404,7 +405,7 @@ async function formRegistrar(dia,turno,c){
       const ok=r.filter(x=>x.ok),no=r.filter(x=>!x.ok);
       cal=await api('/calendario?mes='+mesKey());load();
       alert(ok.length+' caravana(s) registrada(s).'+(no.length?'\n\nNão registradas:\n'+no.map(x=>'• '+br(x.dia)+' — '+x.motivo).join('\n'):''));
-    }catch(e){m.textContent=e.message.replace(/^Value error, /,'')}
+    }catch(e){const t=e.message.replace(/^Value error, /,'');m.textContent=t;m.style.color='var(--vermelho)';console.error('registrar/editar',e)}
   };
 }
 async function excluirAdmin(id){
