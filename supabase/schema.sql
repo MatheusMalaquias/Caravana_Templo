@@ -211,6 +211,9 @@ begin
     else d := p_data;
     end if;
     dia := d;
+    if public.em_manutencao(d) then
+      ok := false; motivo := 'Templo fechado para manutenção'; return next; continue;
+    end if;
     if extract(isodow from d) not between 2 and 6 then
       ok := false; motivo := 'Dia fechado'; return next; continue;
     end if;
@@ -325,6 +328,42 @@ begin
   end loop;
   return n;
 end $$;
+
+-- ---------- templo fechado para manutenção ----------
+-- Para abrir ou fechar períodos, edite as linhas desta tabela (Table Editor do Supabase).
+create table if not exists public.fechamentos (
+  inicio date not null,
+  fim    date not null check (fim >= inicio),
+  motivo text not null default 'Manutenção',
+  primary key (inicio, fim)
+);
+insert into public.fechamentos(inicio, fim) values
+  ('2027-04-03', '2027-04-17'),
+  ('2027-10-02', '2027-10-16')
+on conflict do nothing;
+alter table public.fechamentos enable row level security;
+drop policy if exists fechamentos_ver on public.fechamentos;
+create policy fechamentos_ver on public.fechamentos for select to authenticated using (true);
+revoke all on public.fechamentos from anon, authenticated;
+grant select on public.fechamentos to authenticated;
+
+create or replace function public.em_manutencao(p_data date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.fechamentos where p_data between inicio and fim)
+$$;
+
+-- Vale para qualquer caminho (pedido, registro, edição, aprovação). Recusar e excluir continuam permitidos.
+create or replace function public.barrar_manutencao() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status <> 'recusada' and public.em_manutencao(new.data) then
+    raise exception 'O templo está fechado para manutenção em %. Escolha outra data.', to_char(new.data, 'DD/MM/YYYY');
+  end if;
+  return new;
+end $$;
+drop trigger if exists caravanas_manutencao on public.caravanas;
+create trigger caravanas_manutencao before insert or update of data, status on public.caravanas
+  for each row execute function public.barrar_manutencao();
 
 -- O administrador aprova ou recusa uma solicitação. Aprovar exige vagas livres no turno.
 create or replace function public.decidir_caravana(p_id bigint, p_aprovar boolean, p_resposta text) returns void

@@ -124,7 +124,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--bd)}td.n,th.n{text-align:right}
         <span><i style="background:var(--verde)"></i>Até 79 com investidura</span>
         <span><i style="background:var(--amarelo)"></i>80 até o limite</span>
         <span><i style="background:var(--vermelho)"></i>Lotado (limite atingido)</span>
-        <span><i style="background:var(--vazio)"></i>Fechado (domingo e segunda)</span><span id="cap"></span>
+        <span><i style="background:var(--vazio)"></i>Fechado (domingo, segunda e manutenção)</span><span id="cap"></span>
       </div>
     </div>
     <div class="card hide" id="detalhe"></div>
@@ -151,7 +151,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const br=d=>d.split('-').reverse().join('/');
 const SEM=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const dsem=d=>SEM[new Date(d+'T12:00').getDay()];
-const diaAberto=d=>{const w=new Date(d+'T12:00').getDay();return w>=2&&w<=6};
+let FECHADOS=[];
+const emManutencao=d=>FECHADOS.some(f=>d>=f.inicio&&d<=f.fim);
+async function carregarFechados(){const r=await sb.from('fechamentos').select('inicio,fim');if(!r.error)FECHADOS=r.data}
+const diaAberto=d=>{const w=new Date(d+'T12:00').getDay();return w>=2&&w<=6&&!emManutencao(d)};
 const AMARELO=80;
 const nomeMes=()=>{const t=ref.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});return t[0].toUpperCase()+t.slice(1)};
 const isAdmin=()=>sess&&sess.role==='admin';
@@ -322,6 +325,7 @@ function bindNav(root,fn){root.querySelectorAll('[data-m]').forEach(b=>b.onclick
 async function load(){
   $('#ttl').textContent=tab==='manha'?'☀️ Turno da manhã':'🌙 Turno da tarde';
   $('#mes').textContent=nomeMes();
+  await carregarFechados();
   cal=await api('/calendario?mes='+mesKey());
   $('#cap').textContent=`Limite: ${cal.capacidade_turno} com investidura por turno`;
   const first=ref.getDay(), n=new Date(ref.getFullYear(),ref.getMonth()+1,0).getDate();
@@ -330,6 +334,7 @@ async function load(){
   for(let d=1;d<=n;d++){
     const k=`${mesKey()}-${pad(d)}`, wd=new Date(ref.getFullYear(),ref.getMonth(),d).getDay(), x=cal.dias[k]&&cal.dias[k][tab];
     if(wd===0||wd===1){h+=`<div class="day closed"><b>${d}</b><small>Fechado</small></div>`;continue}
+    if(emManutencao(k)){const n=x?x.total:0;h+=`<div class="day closed" ${isAdmin()&&n?`data-d="${k}"`:''}><b>${d}</b><small>Manutenção</small>${n?`<small><b>${n}</b> já agendados</small>`:''}</div>`;continue}
     h+=`<div class="day ${wd===6?'sab':''} ${x&&x.total?'lv-'+x.nivel:''} ${k===sel?'sel':''}" data-d="${k}"><b>${d}</b>${x&&x.total?`<div class="num ${x.nivel}">${x.com}</div><div class="meter"><i class="${x.nivel}" style="width:${Math.min(100,x.com/cal.capacidade_turno*100)}%"></i></div><small>${x.com} com · ${x.sem} sem</small><small><b>${x.vagas}</b> vagas</small>`:'<div class="meter"></div>'}</div>`;
   }
   $('#cal').innerHTML=h;
@@ -347,7 +352,7 @@ function showDia(){
    <div class="stat"><b>${x.vagas??cal.capacidade_turno}</b><span>Vagas restantes</span></div>
       <div class="stat"><b>${x.sem}</b><span>Sem investidura</span></div></div>`;
   h+=(isAdmin()?'<div id="admlist"></div>':'')+(isAdmin()?'':x.caravanas.map(c=>`<div class="li"><span>${bdg(c.tipo)}${esc(c.origem)}${c.transporte?' · '+esc(c.transporte):''}</span><span class="mut">${c.com} com · ${c.sem} sem · <b>${c.pessoas}</b></span></div>`).join('')||'<div class="mut">Nenhuma caravana neste turno.</div>');
-  if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Solicitar ida neste dia</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Solicitações só podem ser feitas de terça a sábado.</div>'}
+  if(sess.role==='lider'){h+=sab?`<div class="row"><button class="p" onclick="abrirForm(null,'${sel}','${tab}')">+ Solicitar ida neste dia</button></div>`:'<div class="mut" style="margin-top:10px;font-size:13px">Solicitações só podem ser feitas de terça a sábado, fora do período de manutenção.</div>'}
   if(isAdmin()){h+=`<div class="row" style="margin-top:10px"><button class="p" id="regb">+ Registrar caravana (com repetição)</button></div><div id="regf"></div>`}
   el.innerHTML=h;
   if(isAdmin()){listaAdmin(sel,tab);$('#regb').onclick=()=>formRegistrar(sel,tab)}
